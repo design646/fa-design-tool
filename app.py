@@ -11,7 +11,7 @@ import streamlit as st
 # 1. 앱 기본 설정, 로컬 JSON 저장 경로 및 표준 공학 스펙 DB
 # ==============================================================================
 st.set_page_config(
-    page_title="FA 자동화 종합 설계·선정 툴 (자동저장 & 4대 서보기구 통합)",
+    page_title="FA 자동화 종합 설계·선정 툴 (표준 벨트규격 & 자동저장 통합)",
     page_icon="⚙️",
     layout="wide",
 )
@@ -211,6 +211,70 @@ BS_SUPPORT_FACTORS = {
     "고정 - 자유 (Fixed - Free, 외팔보)": {"a2": 3.4, "n2": 1.3, "unit": "BK 편측 고정 유닛"},
 }
 
+# 미스미(MISUMI) / 표준 서보 직선 구동용 오픈엔드 타이밍 벨트 · 풀리 5대 표준 규격 DB
+TIMING_BELT_SPECS = {
+    "S3M (HTD 원호치형 / 피치 3mm)": {
+        "code": "S3M",
+        "family": "HTD-S",
+        "pitch_mm": 3.0,
+        "std_widths": [6, 10, 15],
+        "std_teeth": [18, 20, 24, 28, 30, 32, 36, 40],
+        "allow_tension_n_per_mm": 14.0,  # 단위 폭당 허용 유효장력 (N/mm)
+        "unit_mass_kg_m_mm": 0.0022,     # 단위 길이·폭당 질량 (kg/(m·mm))
+        "cord_desc": "고토크 원호치형 (글래스/스틸 심선)",
+        "max_auto_stroke_mm": 450.0,
+        "max_auto_mass_kg": 6.0,
+    },
+    "S5M (HTD 원호치형 / 피치 5mm)": {
+        "code": "S5M",
+        "family": "HTD-S",
+        "pitch_mm": 5.0,
+        "std_widths": [10, 15, 20, 25],
+        "std_teeth": [20, 24, 25, 28, 30, 32, 36, 40],
+        "allow_tension_n_per_mm": 28.0,
+        "unit_mass_kg_m_mm": 0.0038,
+        "cord_desc": "고토크 원호치형 (스틸코드 심선)",
+        "max_auto_stroke_mm": 1200.0,
+        "max_auto_mass_kg": 25.0,
+    },
+    "AT5 (고강성 PU 스틸심선 / 피치 5mm)": {
+        "code": "AT5",
+        "family": "AT",
+        "pitch_mm": 5.0,
+        "std_widths": [10, 16, 25, 32],
+        "std_teeth": [20, 24, 25, 28, 30, 32, 36, 40],
+        "allow_tension_n_per_mm": 45.0,
+        "unit_mass_kg_m_mm": 0.0034,
+        "cord_desc": "폴리우레탄(PU) + 고강성 스틸코드",
+        "max_auto_stroke_mm": 1800.0,
+        "max_auto_mass_kg": 55.0,
+    },
+    "S8M (HTD 중하중 원호치형 / 피치 8mm)": {
+        "code": "S8M",
+        "family": "HTD-S",
+        "pitch_mm": 8.0,
+        "std_widths": [15, 25, 30, 40, 50],
+        "std_teeth": [22, 24, 28, 30, 32, 36, 40],
+        "allow_tension_n_per_mm": 56.0,
+        "unit_mass_kg_m_mm": 0.0058,
+        "cord_desc": "중하중 원호치형 (스틸/아라미드 심선)",
+        "max_auto_stroke_mm": 4500.0,
+        "max_auto_mass_kg": 160.0,
+    },
+    "AT10 (고강성 중하중 PU / 피치 10mm)": {
+        "code": "AT10",
+        "family": "AT",
+        "pitch_mm": 10.0,
+        "std_widths": [16, 25, 32, 50],
+        "std_teeth": [20, 22, 24, 25, 28, 30, 32, 36, 40],
+        "allow_tension_n_per_mm": 90.0,
+        "unit_mass_kg_m_mm": 0.0060,
+        "cord_desc": "폴리우레탄(PU) + 대구경 스틸코드",
+        "max_auto_stroke_mm": 6500.0,
+        "max_auto_mass_kg": 350.0,
+    },
+}
+
 # THK 볼 타입 LM 가이드 표준 규격 (50km 기준 기본 동정격하중 C, 기본 정정격하중 C0, 단위: N)
 LM_GUIDE_SPECS = [
     {"model": "THK-SR15W", "C_N": 9510.0, "C0_N": 19300.0},
@@ -305,7 +369,7 @@ def load_db_from_disk() -> dict | None:
 
 def build_export_payload(selected_proj: str, selected_ax: str) -> str:
   payload = {
-      "version": "2.1",
+      "version": "2.2",
       "last_selected_project": selected_proj,
       "last_selected_axis": selected_ax,
       "projects": st.session_state.projects,
@@ -353,7 +417,6 @@ def ui_float(
     help_txt: str | None = None,
     container=st,
 ) -> float:
-  """실수형 입력 위젯 값을 JSON 저장소와 경고 없이 양방향 동기화."""
   full_key = f"{short_key}_{key_prefix}"
   if full_key not in st.session_state:
     raw = saved_inputs.get(short_key, default_val)
@@ -401,7 +464,6 @@ def ui_int(
     help_txt: str | None = None,
     container=st,
 ) -> int:
-  """정수형 입력 위젯 값을 JSON 저장소와 양방향 동기화."""
   full_key = f"{short_key}_{key_prefix}"
   if full_key not in st.session_state:
     raw = saved_inputs.get(short_key, default_val)
@@ -445,7 +507,6 @@ def ui_select(
     help_txt: str | None = None,
     container=st,
 ):
-  """드롭다운(Selectbox) 선택값을 동적 옵션 변화에 안전하게 동기화."""
   full_key = f"{short_key}_{key_prefix}"
   if (
       full_key not in st.session_state
@@ -478,7 +539,6 @@ def ui_radio(
     help_txt: str | None = None,
     container=st,
 ):
-  """라디오 버튼 선택값을 JSON 저장소와 양방향 동기화."""
   full_key = f"{short_key}_{key_prefix}"
   if (
       full_key not in st.session_state
@@ -509,7 +569,6 @@ def ui_check(
     help_txt: str | None = None,
     container=st,
 ) -> bool:
-  """체크박스 상태를 JSON 저장소와 양방향 동기화."""
   full_key = f"{short_key}_{key_prefix}"
   if full_key not in st.session_state:
     st.session_state[full_key] = bool(
@@ -532,7 +591,6 @@ def ui_text(
     recorded_inputs: dict,
     container=st,
 ) -> str:
-  """텍스트 입력값을 JSON 저장소와 양방향 동기화."""
   full_key = f"{short_key}_{key_prefix}"
   if full_key not in st.session_state:
     st.session_state[full_key] = str(saved_inputs.get(short_key, default_val))
@@ -707,7 +765,7 @@ def select_and_verify_ball_screw(
     target_life_hr: float,
     nut_margin_mm: float = 120.0,
 ) -> dict:
-  """볼스크류 4대 공학 검증 (위험속도, DmN, N단위 좌굴하중, 피로수명 Lh)."""
+  """볼스크류 4대 공학 검증 (위험속도, DmN, N단위 좌굴하중, 미스미 기준 이동거리 가중 수명 Lh)."""
   factors = BS_SUPPORT_FACTORS[support_key]
   a2 = factors["a2"]
   n2 = factors["n2"]
@@ -722,9 +780,16 @@ def select_and_verify_ball_screw(
   f_dec = abs(f_load_n - m_total_kg * kin["accel_ms2"])
   f_max_n = max(f_acc, f_const, f_dec)
 
-  t_a, t_c, t_m = kin["t_a"], kin["t_c"], max(kin["t_m"], 1e-5)
+  # 미스미 기술계산 공식 1:1 일치: 회전수·이동거리 가중(0.5*ta : tc : 0.5*ta) 3제곱 평균하중
+  t_a, t_c = kin["t_a"], kin["t_c"]
+  denom_dist = max(t_a + t_c, 1e-5)
   f_mean_n = (
-      (((f_acc**3) * t_a) + ((f_const**3) * t_c) + ((f_dec**3) * t_a)) / t_m
+      (
+          ((f_acc**3) * 0.5 * t_a)
+          + ((f_const**3) * t_c)
+          + ((f_dec**3) * 0.5 * t_a)
+      )
+      / denom_dist
   ) ** (1.0 / 3.0)
   f_w = 1.2
 
@@ -778,6 +843,173 @@ def select_and_verify_ball_screw(
       "j_screw": j_screw,
       "is_fallback": is_fallback,
       "support_unit": factors["unit"],
+  }
+
+
+def select_and_verify_timing_belt(
+    is_auto: bool,
+    auto_family_pref: str,
+    manual_profile_key: str,
+    manual_teeth: int,
+    manual_width_mm: int,
+    pulley_mat: str,
+    stroke_mm: float,
+    lm_span_mm: float,
+    m_total_kg: float,
+    theta_rad: float,
+    mu_guide: float,
+    ext_force_n: float,
+    kin: dict,
+    is_cpm_mode: bool,
+) -> dict:
+  """5대 표준 타이밍 벨트(S3M/S5M/AT5/S8M/AT10) 규격 선정, 허용 장력 검증 및 오픈엔드 발주 길이 산출."""
+  rho_pulley = 2700.0 if "알루미늄" in pulley_mat else STEEL_DENSITY
+  k_s = 1.60 if theta_rad > 0.0 else (1.45 if is_cpm_mode else 1.30)
+
+  def eval_combo(prof_key: str, z_t: int, b_mm: int) -> dict:
+    spec = TIMING_BELT_SPECS[prof_key]
+    p_mm = spec["pitch_mm"]
+    l_rev_mm = p_mm * z_t
+    l_rev_m = l_rev_mm / 1000.0
+    d_p_mm = l_rev_mm / math.pi
+
+    # 오픈엔드 벨트 소요 길이: 왕복 스팬 + 풀리 감김 둘레 + 양단 클램프 고정 여유(120mm)
+    l_belt_calc_mm = (
+        2.0 * (stroke_mm + lm_span_mm + 80.0) + (math.pi * d_p_mm) + 120.0
+    )
+    l_belt_order_mm = int(math.ceil(l_belt_calc_mm / 100.0) * 100)
+    m_belt_kg = (
+        (l_belt_calc_mm / 1000.0) * b_mm * spec["unit_mass_kg_m_mm"]
+    )
+
+    m_linear_eff_kg = m_total_kg + m_belt_kg
+    f_load_n = ext_force_n + m_linear_eff_kg * G_ACCEL * (
+        math.sin(theta_rad) + mu_guide * math.cos(theta_rad)
+    )
+    f_eff_max_n = f_load_n + m_linear_eff_kg * kin["accel_ms2"]
+    f_design_n = k_s * f_eff_max_n
+
+    z_mesh = z_t // 2
+    k_z = 1.0 if z_mesh >= 6 else max(0.4, 1.0 - 0.2 * (6 - z_mesh))
+    k_v = 10.0 / (10.0 + kin["v_max_ms"])
+    f_allow_n = spec["allow_tension_n_per_mm"] * b_mm * k_z * k_v
+    belt_sf = f_allow_n / max(f_eff_max_n, 1.0)
+
+    n_pulley_max_rpm = (kin["v_max_ms"] * 60.0) / max(l_rev_m, 1e-5)
+
+    # 구동 + 종동 풀리 2EA 회전 관성 합산 (림·허브 유효폭 b + 6mm 반영)
+    d_p_m = d_p_mm / 1000.0
+    w_p_m = (b_mm + 6.0) / 1000.0
+    j_pulleys_rot = (math.pi * rho_pulley * w_p_m * (d_p_m**4)) / 16.0
+
+    tension_ok = f_design_n <= f_allow_n
+    speed_ok = kin["v_max_ms"] <= 10.0
+    passed = tension_ok and speed_ok
+
+    return {
+        "profile_key": prof_key,
+        "code": spec["code"],
+        "pitch_mm": p_mm,
+        "z_teeth": int(z_t),
+        "z_mesh": int(z_mesh),
+        "width_mm": int(b_mm),
+        "d_p_mm": d_p_mm,
+        "l_rev_mm": l_rev_mm,
+        "l_rev_m": l_rev_m,
+        "l_belt_calc_mm": l_belt_calc_mm,
+        "l_belt_order_mm": l_belt_order_mm,
+        "m_belt_kg": m_belt_kg,
+        "m_linear_eff_kg": m_linear_eff_kg,
+        "f_load_n": f_load_n,
+        "f_eff_max_n": f_eff_max_n,
+        "k_s": k_s,
+        "f_design_n": f_design_n,
+        "f_allow_n": f_allow_n,
+        "belt_sf": belt_sf,
+        "n_pulley_max_rpm": n_pulley_max_rpm,
+        "j_pulleys_rot": j_pulleys_rot,
+        "cord_desc": spec["cord_desc"],
+        "tension_ok": tension_ok,
+        "speed_ok": speed_ok,
+        "passed": passed,
+    }
+
+  def find_best_auto(family_filter: str) -> tuple[dict, bool]:
+    if "AT 계열" in family_filter:
+      prof_keys = [
+          k for k, v in TIMING_BELT_SPECS.items() if v["family"] == "AT"
+      ]
+    elif "HTD-S" in family_filter:
+      prof_keys = [
+          k for k, v in TIMING_BELT_SPECS.items() if v["family"] == "HTD-S"
+      ]
+    else:
+      prof_keys = list(TIMING_BELT_SPECS.keys())
+
+    # 하중 및 행정 길이에 따른 실무 최소 벨트 폭 기준
+    if m_total_kg >= 40.0 or stroke_mm >= 1800.0:
+      min_prac_w = 25
+    elif m_total_kg >= 10.0 or stroke_mm >= 600.0:
+      min_prac_w = 15
+    else:
+      min_prac_w = 6
+
+    last_eval = None
+    for p_key in prof_keys:
+      sp = TIMING_BELT_SPECS[p_key]
+      if (
+          stroke_mm > sp["max_auto_stroke_mm"]
+          or m_total_kg > sp["max_auto_mass_kg"]
+      ):
+        continue
+
+      # 다각형 속도 변동 방지(24T 이상) 및 적정 회전수(1500 RPM 이하)를 만족하는 최소 직경 잇수 선택
+      cand_teeth = [z for z in sp["std_teeth"] if z >= 24] or sp["std_teeth"]
+      z_opt = cand_teeth[-1]
+      for z_cand in cand_teeth:
+        n_test = (kin["v_max_ms"] * 60.0) / (
+            (sp["pitch_mm"] * z_cand) / 1000.0
+        )
+        if n_test <= 1500.0:
+          z_opt = z_cand
+          break
+
+      for w_cand in sp["std_widths"]:
+        if w_cand < min_prac_w:
+          continue
+        res = eval_combo(p_key, z_opt, w_cand)
+        last_eval = res
+        if res["passed"]:
+          return res, False
+
+    if last_eval is None:
+      fb_key = prof_keys[-1]
+      fb_sp = TIMING_BELT_SPECS[fb_key]
+      last_eval = eval_combo(
+          fb_key, fb_sp["std_teeth"][-2], fb_sp["std_widths"][-1]
+      )
+    return last_eval, True
+
+  if is_auto:
+    chosen, is_fb = find_best_auto(auto_family_pref)
+    return {**chosen, "is_fallback": is_fb, "rec_upgrade_txt": None}
+
+  chosen = eval_combo(manual_profile_key, manual_teeth, manual_width_mm)
+  rec_txt = None
+  if not chosen["passed"]:
+    auto_alt, _ = find_best_auto("전체")
+    if auto_alt["passed"]:
+      rec_txt = (
+          f"{auto_alt['code']} 치형 / 폭 {auto_alt['width_mm']}mm "
+          f"(풀리 {auto_alt['z_teeth']}T, 허용장력 {auto_alt['f_allow_n']:.0f}N)"
+      )
+    else:
+      rec_txt = "랙앤피니언 또는 볼스크류 구동 전환 권장 (벨트 허용장력 한계 초과)"
+
+  return {
+      **chosen,
+      "is_fallback": not chosen["passed"],
+      "rec_upgrade_txt": rec_txt,
   }
 
 
@@ -844,7 +1076,7 @@ def select_and_verify_lm_guide(
     l_span_mm: float,
     target_life_hr: float,
 ) -> dict:
-  """설치 각도·가감속 오버행 모멘트 및 접촉계수(fc=0.81)를 반영한 LM 가이드 검증."""
+  """설치 각도·가감속 오버행 모멘트, 접촉계수(fc=0.81) 및 미스미 이동거리 가중 평균하중 기반 LM 가이드 검증."""
   l_span_mm = max(l_span_mm, 20.0)
   h_cg_mm = max(h_cg_mm, 0.0)
 
@@ -857,8 +1089,10 @@ def select_and_verify_lm_guide(
   p_const = p_normal + p_gravity_moment
   p_max = p_const + p_accel_moment
 
-  t_a, t_c, t_m = kin["t_a"], kin["t_c"], max(kin["t_m"], 1e-5)
-  p_mean = (((2.0 * (p_max**3) * t_a) + ((p_const**3) * t_c)) / t_m) ** (
+  # 미스미 기술계산 공식 1:1 일치: 이동거리 가중(0.5*ta + 0.5*ta = ta) 평균하중
+  t_a, t_c = kin["t_a"], kin["t_c"]
+  denom_dist = max(t_a + t_c, 1e-5)
+  p_mean = ((((p_max**3) * t_a) + ((p_const**3) * t_c)) / denom_dist) ** (
       1.0 / 3.0
   )
 
@@ -1091,10 +1325,10 @@ if "projects" not in st.session_state:
     }
     st.session_state["_last_saved_time"] = "신규 세션"
 
-st.title("⚙️ FA 자동화 종합 설계·선정 / 구매품 툴 (로컬 자동저장 통합 버전)")
+st.title("⚙️ FA 자동화 종합 설계·선정 / 구매품 툴 (표준 벨트규격 & 자동저장 통합)")
 st.write(
-    "볼스크류 · 타이밍벨트 · 랙앤피니언 · 인덱스 테이블(회전축) · AC 컨베이어의 "
-    "모든 입력값과 BOM이 로컬 JSON 파일에 실시간 자동 저장됩니다."
+    "볼스크류 · 표준 타이밍벨트(S3M/S5M/AT5/S8M/AT10) · 랙앤피니언 · 인덱스 테이블 · AC 컨베이어의 "
+    "설계 데이터와 BOM이 실시간 검증·자동 저장됩니다."
 )
 
 top_col1, top_col2, top_col3 = st.columns([2.2, 2.0, 1.0])
@@ -1126,7 +1360,6 @@ with top_col3:
     else:
       st.warning("이미 존재하는 프로젝트 이름입니다.")
 
-# 프로젝트 복제·삭제 및 JSON 백업/복원 관리 패널
 with st.expander(
     f"💾 로컬 자동 저장 & 프로젝트 복제·백업 관리 "
     f"(최근 상태: {st.session_state.get('_last_saved_time', '-')})",
@@ -1160,7 +1393,6 @@ with st.expander(
     if st.button("🗑️ 현재 프로젝트 삭제", use_container_width=True):
       if len(st.session_state.projects) > 1:
         del st.session_state.projects[selected_project]
-        # 삭제된 프로젝트와 연관된 세션 위젯 키 정리
         for k in list(st.session_state.keys()):
           if k.endswith(tuple(f"_{selected_project}_{ax}" for ax in DEFAULT_AXES)):
             del st.session_state[k]
@@ -1221,7 +1453,6 @@ with st.expander(
             else:
               st.session_state.projects.update(imported_projs)
 
-            # 기존 위젯 캐시를 비워 복원된 JSON 입력값이 즉시 반영되도록 처리
             for k in list(st.session_state.keys()):
               if any(k.endswith(f"_{ax}") for ax in DEFAULT_AXES):
                 del st.session_state[k]
@@ -2121,6 +2352,14 @@ with main_col:
             step=10.0,
         )
 
+        # 타이밍 벨트 관련 변수 안전 기본값 초기화
+        is_tb_auto = True
+        tb_auto_family = "전체 규격 중 최적 선정 (AT / HTD-S 통합)"
+        tb_profile_choice = list(TIMING_BELT_SPECS.keys())[2]  # AT5 기본
+        tb_teeth = 30
+        tb_width_mm = 25
+        pulley_mat = "알루미늄 (A6061)"
+
         if "볼스크류" in drive_mechanism:
           bs_c1, bs_c2 = st.columns(2)
           bs_lead_mm = ui_float(
@@ -2160,58 +2399,103 @@ with main_col:
           l_rev_m = bs_lead_mm / 1000.0
           eta_mech = 0.90
           t_preload = 0.08
-          belt_extra_mass_kg = 0.0
 
         elif "타이밍 벨트" in drive_mechanism:
-          tb_c1, tb_c2 = st.columns(2)
-          pulley_pcd_mm = ui_float(
-              "p_pcd",
-              "구동 풀리 피치원 직경 Dp (mm)",
-              50.0,
+          tb_mode = ui_radio(
+              "tb_mode",
+              "타이밍 벨트 · 풀리 규격 결정 방식",
+              [
+                  "자동 최적 규격 추천 (하중·속도 기반 치형·벨트폭 자동 선정)",
+                  "표준 규격 직접 선택 (S3M / S5M / AT5 / S8M / AT10)",
+              ],
               saved_inputs,
               key_prefix,
               recorded_inputs,
-              min_val=15.0,
-              step=1.0,
-              container=tb_c1,
+              default_idx=0,
           )
-          pulley_width_mm = ui_float(
-              "p_wid",
-              "타이밍 벨트/풀리 폭 (mm)",
-              25.0,
-              saved_inputs,
-              key_prefix,
-              recorded_inputs,
-              min_val=6.0,
-              step=1.0,
-              container=tb_c2,
-          )
-          tb_c3, tb_c4 = st.columns(2)
-          pulley_mat = ui_select(
-              "p_mat",
-              "풀리 재질",
-              ["알루미늄 (A6061)", "스틸 (S45C)"],
-              saved_inputs,
-              key_prefix,
-              recorded_inputs,
-              container=tb_c3,
-          )
-          belt_extra_mass_kg = ui_float(
-              "b_mass",
-              "벨트 자중 (kg)",
-              0.30,
-              saved_inputs,
-              key_prefix,
-              recorded_inputs,
-              min_val=0.05,
-              step=0.05,
-              container=tb_c4,
-          )
-          rho_pulley = 2700.0 if "알루미늄" in pulley_mat else STEEL_DENSITY
-          dp_m = pulley_pcd_mm / 1000.0
-          wp_m = pulley_width_mm / 1000.0
-          j_pulleys_rot = (math.pi * rho_pulley * wp_m * (dp_m**4)) / 16.0
-          l_rev_m = math.pi * dp_m
+          is_tb_auto = "자동" in tb_mode
+
+          if is_tb_auto:
+            tba_c1, tba_c2 = st.columns([1.4, 1.0])
+            tb_auto_family = ui_select(
+                "tb_fam",
+                "선호 벨트 치형 계열",
+                [
+                    "전체 규격 중 최적 선정 (AT / HTD-S 통합)",
+                    "AT 계열 우선 (AT5 · AT10 고강성 PU 스틸코드)",
+                    "HTD-S 계열 우선 (S3M · S5M · S8M 저소음 원호치형)",
+                ],
+                saved_inputs,
+                key_prefix,
+                recorded_inputs,
+                default_idx=0,
+                container=tba_c1,
+            )
+            pulley_mat = ui_select(
+                "p_mat",
+                "풀리 재질",
+                ["알루미늄 (A6061)", "스틸 (S45C)"],
+                saved_inputs,
+                key_prefix,
+                recorded_inputs,
+                container=tba_c2,
+            )
+          else:
+            tb_profile_choice = ui_select(
+                "tb_prof",
+                "벨트 표준 치형 규격",
+                list(TIMING_BELT_SPECS.keys()),
+                saved_inputs,
+                key_prefix,
+                recorded_inputs,
+                default_idx=2,  # AT5 기본 선택
+            )
+            cur_tb_spec = TIMING_BELT_SPECS[tb_profile_choice]
+            tbm_c1, tbm_c2, tbm_c3 = st.columns(3)
+            def_z_idx = (
+                cur_tb_spec["std_teeth"].index(30)
+                if 30 in cur_tb_spec["std_teeth"]
+                else 2
+            )
+            tb_teeth = ui_select(
+                "tb_z",
+                "풀리 표준 잇수 Z (T)",
+                cur_tb_spec["std_teeth"],
+                saved_inputs,
+                key_prefix,
+                recorded_inputs,
+                default_idx=def_z_idx,
+                container=tbm_c1,
+            )
+            def_w_idx = min(1, len(cur_tb_spec["std_widths"]) - 1)
+            tb_width_mm = ui_select(
+                "tb_w",
+                "표준 벨트 폭 b (mm)",
+                cur_tb_spec["std_widths"],
+                saved_inputs,
+                key_prefix,
+                recorded_inputs,
+                default_idx=def_w_idx,
+                container=tbm_c2,
+            )
+            pulley_mat = ui_select(
+                "p_mat",
+                "풀리 재질",
+                ["알루미늄 (A6061)", "스틸 (S45C)"],
+                saved_inputs,
+                key_prefix,
+                recorded_inputs,
+                container=tbm_c3,
+            )
+            preview_lrev = cur_tb_spec["pitch_mm"] * int(tb_teeth)
+            preview_dp = preview_lrev / math.pi
+            st.caption(
+                f"📐 규격 치수: 피치원 직경 `Dp = {preview_dp:.2f} mm` | "
+                f"1회전 이송량 `Lrev = {preview_lrev:.0f} mm/rev` (정수 피치) | "
+                f"맞물림 잇수 `{int(tb_teeth) // 2}T`"
+            )
+
+          l_rev_m = 0.15  # 기구학 계산 직후 tb_res 결과로 정밀 갱신됨
           eta_mech = 0.95
           t_preload = 0.03
 
@@ -2277,7 +2561,6 @@ with main_col:
           l_rev_m = (math.pi * rack_module_mm * pinion_teeth) / 1000.0
           eta_mech = 0.94
           t_preload = 0.05
-          belt_extra_mass_kg = 0.0
 
         st.markdown("**🔄 동작 패턴 및 가감속 프로파일 설정**")
         speed_mode = ui_radio(
@@ -2509,6 +2792,7 @@ with main_col:
 
     else:
       bs_res = None
+      tb_res = None
       rp_res = None
       lm_res = None
       crb_res = None
@@ -2585,11 +2869,6 @@ with main_col:
         for w_msg in kin["warnings"]:
           st.warning(f"⚠️ {w_msg}")
 
-        m_linear_eff = total_moving_mass_kg + belt_extra_mass_kg
-        f_load_n = ext_force_n + m_linear_eff * G_ACCEL * (
-            math.sin(theta_rad) + mu_guide * math.cos(theta_rad)
-        )
-
         lm_res = select_and_verify_lm_guide(
             m_total_kg=total_moving_mass_kg,
             theta_rad=theta_rad,
@@ -2600,6 +2879,10 @@ with main_col:
         )
 
         if "볼스크류" in drive_mechanism:
+          m_linear_eff = total_moving_mass_kg
+          f_load_n = ext_force_n + m_linear_eff * G_ACCEL * (
+              math.sin(theta_rad) + mu_guide * math.cos(theta_rad)
+          )
           bs_res = select_and_verify_ball_screw(
               stroke_mm=stroke_mm,
               lead_mm=bs_lead_mm,
@@ -2610,9 +2893,34 @@ with main_col:
               target_life_hr=target_life_hr,
           )
           j_mech_rot = bs_res["j_screw"]
+
         elif "타이밍 벨트" in drive_mechanism:
-          j_mech_rot = j_pulleys_rot
+          tb_res = select_and_verify_timing_belt(
+              is_auto=is_tb_auto,
+              auto_family_pref=tb_auto_family,
+              manual_profile_key=tb_profile_choice,
+              manual_teeth=int(tb_teeth),
+              manual_width_mm=int(tb_width_mm),
+              pulley_mat=pulley_mat,
+              stroke_mm=stroke_mm,
+              lm_span_mm=lm_span_mm,
+              m_total_kg=total_moving_mass_kg,
+              theta_rad=theta_rad,
+              mu_guide=mu_guide,
+              ext_force_n=ext_force_n,
+              kin=kin,
+              is_cpm_mode=is_cpm_mode,
+          )
+          l_rev_m = tb_res["l_rev_m"]
+          m_linear_eff = tb_res["m_linear_eff_kg"]
+          f_load_n = tb_res["f_load_n"]
+          j_mech_rot = tb_res["j_pulleys_rot"]
+
         else:
+          m_linear_eff = total_moving_mass_kg
+          f_load_n = ext_force_n + m_linear_eff * G_ACCEL * (
+              math.sin(theta_rad) + mu_guide * math.cos(theta_rad)
+          )
           rp_res = verify_rack_and_pinion(
               module_mm=float(rack_module_mm),
               z_pinion=int(pinion_teeth),
@@ -2651,6 +2959,12 @@ with main_col:
             f"테이블 총 관성모멘트 `Jtable = {j_table_total:.4f} kg·m²` "
             f"(원판 `{j_disc:.4f}` + 워크·지그 `{j_stations:.4f}`) | "
             f"테이블 최고 회전수 `{rot_kin['n_table_max_rpm']:.1f} RPM`"
+        )
+      elif tb_res is not None:
+        st.caption(
+            f"⚙️ 적용 타이밍 규격: **`{tb_res['code']}` (폭 `{tb_res['width_mm']}mm` / 풀리 `{tb_res['z_teeth']}T`, "
+            f"PCD `Ø{tb_res['d_p_mm']:.2f}mm`)** | 1회전 이송량 `{tb_res['l_rev_mm']:.0f} mm/rev` | "
+            f"자동 산출 벨트 자중 `{tb_res['m_belt_kg']:.3f} kg`"
         )
 
       ratio_options = [
@@ -2902,7 +3216,7 @@ with main_col:
               f"⚠️ Ø40 규격에서도 한계 초과 항목이 있습니다 "
               f"(운전 {bs_res['n_screw_max']:.0f} RPM vs 허용 {bs_res['n_allow']:.0f} RPM / "
               f"최대축하중 {bs_res['f_max_n']:.0f} N vs 허용좌굴 {bs_res['p_buckling_allow_n']:.0f} N). "
-              "장거리 행정일 경우 '랙앤피니언 구동'으로 전환하는 것을 권장합니다."
+              "장거리 행정일 경우 '랙앤피니언' 또는 '타이밍 벨트(AT10/S8M)' 구동을 권장합니다."
           )
         selected_ball_screw = (
             f"THK 볼스크류 Ø{bs_res['d_nom']} / 리드 {bs_lead_mm:.0f}mm ({grade_code}) / "
@@ -2916,12 +3230,34 @@ with main_col:
             f"| 예상 피로수명 `{bs_res['life_hr']:,.0f} hr`"
         )
 
-      elif "타이밍 벨트" in drive_mechanism:
-        selected_belt_pulley = (
-            f"HTD/S8M 타이밍 풀리 세트 (PCD Ø{pulley_pcd_mm:.0f}mm, {pulley_mat.split(' ')[0]}, "
-            f"폭 {pulley_width_mm:.0f}mm) + 스틸코드 오픈엔드 타이밍 벨트"
+      elif "타이밍 벨트" in drive_mechanism and tb_res is not None:
+        p_mat_short = pulley_mat.split(" ")[0]
+        if not tb_res["tension_ok"]:
+          st.error(
+              f"⚠️ 벨트 허용 장력 초과: 설계 유효장력(`{tb_res['f_design_n']:.1f} N`)이 "
+              f"`{tb_res['code']}` (폭 `{tb_res['width_mm']}mm`) 허용장력(`{tb_res['f_allow_n']:.0f} N`)을 초과합니다. "
+              f"👉 **권장 상향 규격:** `{tb_res['rec_upgrade_txt']}`"
+          )
+        if not tb_res["speed_ok"]:
+          st.warning(
+              f"⚠️ 벨트 선속도(`{kin['v_max_ms']:.2f} m/s`)가 오픈엔드 직선 구동 권장 상한(10.0 m/s)을 초과합니다."
+          )
+
+        selected_pulley_spec = (
+            f"미스미/표준 {tb_res['code']} 타이밍 풀리 {tb_res['z_teeth']}T "
+            f"(벨트폭 {tb_res['width_mm']}mm용, PCD Ø{tb_res['d_p_mm']:.2f}mm, {p_mat_short})"
         )
-        st.success(f"⚙️ **추천 타이밍 벨트·풀리 유닛:** `{selected_belt_pulley}`")
+        selected_open_belt_spec = (
+            f"{tb_res['code']} 오픈엔드 타이밍 벨트 (폭 {tb_res['width_mm']}mm, "
+            f"{tb_res['cord_desc']}, 발주길이 {tb_res['l_belt_order_mm']}mm) + 벨트 클램프 플레이트 2세트"
+        )
+        st.success(
+            f"⚙️ **검증 완료 타이밍 벨트 · 풀리 세트 ({'자동 추천' if is_tb_auto else '직접 선택'}):**\n\n"
+            f"   - **타이밍 풀리 (구동·종동 2EA):** `{selected_pulley_spec}` (1회전 이송 `{tb_res['l_rev_mm']:.0f} mm/rev`)\n"
+            f"   - **오픈엔드 벨트 & 클램프:** `{selected_open_belt_spec}` (소요계산 `{tb_res['l_belt_calc_mm']:.0f}mm` / 자중 `{tb_res['m_belt_kg']:.3f}kg`)\n"
+            f"   - **벨트 장력 검증:** 설계장력 `{tb_res['f_design_n']:.1f} N` (최대유효장력 `{tb_res['f_eff_max_n']:.1f} N` × 하중계수 `{tb_res['k_s']:.2f}`) "
+            f"≤ 허용장력 `{tb_res['f_allow_n']:,.0f} N` (실효 안전율 `{tb_res['belt_sf']:.2f}배`)"
+        )
 
       elif "랙앤피니언" in drive_mechanism and rp_res is not None:
         tooth_short = "헬리컬" if "헬리컬" in rack_tooth_type else "스퍼(평기어)"
@@ -3167,16 +3503,31 @@ else:
               f"허용 {bs_res['n_allow']:.0f}RPM, 좌굴 {bs_res['p_buckling_allow_n']:,.0f}N"
           ),
       })
-    elif "타이밍 벨트" in drive_mechanism:
-      axis_bom_rows.append({
-          "프로젝트": selected_project,
-          "축": axis_selection,
-          "분류": "안내·이송",
-          "구분": "타이밍 벨트 · 풀리 세트",
-          "부품명 / 규격": selected_belt_pulley,
-          "수량": 1,
-          "선정 근거": f"1회전 이송량 {l_rev_m * 1000.0:.1f}mm/rev",
-      })
+    elif "타이밍 벨트" in drive_mechanism and tb_res is not None:
+      axis_bom_rows.extend([
+          {
+              "프로젝트": selected_project,
+              "축": axis_selection,
+              "분류": "안내·이송",
+              "구분": "타이밍 풀리 (구동/종동)",
+              "부품명 / 규격": selected_pulley_spec,
+              "수량": 2,
+              "선정 근거": (
+                  f"1회전 이송량 {tb_res['l_rev_mm']:.0f}mm/rev (맞물림 {tb_res['z_mesh']}T)"
+              ),
+          },
+          {
+              "프로젝트": selected_project,
+              "축": axis_selection,
+              "분류": "안내·이송",
+              "구분": "오픈엔드 타이밍 벨트 & 클램프",
+              "부품명 / 규격": selected_open_belt_spec,
+              "수량": 1,
+              "선정 근거": (
+                  f"설계장력 {tb_res['f_design_n']:.0f}N ≤ 허용 {tb_res['f_allow_n']:,.0f}N"
+              ),
+          },
+      ])
     elif "랙앤피니언" in drive_mechanism and rp_res is not None:
       axis_bom_rows.extend([
           {
@@ -3230,7 +3581,6 @@ if pneumatic_item:
       "선정 근거": f"필요추력 {f_pneu_req_n:.0f}N ({p_air_mpa:.2f}MPa, η={eta_load})",
   })
 
-# 현재 축의 모든 입력 파라미터 + 통합 BOM 포함 여부 + BOM 결과를 세션에 기록하고 디스크에 자동 저장
 current_proj_data["axis_data"][axis_selection] = {
     "include_in_bom": include_axis_in_bom,
     "inputs": recorded_inputs,
