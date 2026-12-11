@@ -11,7 +11,7 @@ import streamlit as st
 # 1. 앱 기본 설정, 로컬 JSON 저장 경로 및 표준 공학 스펙 DB
 # ==============================================================================
 st.set_page_config(
-    page_title="FA 자동화 종합 설계·선정 툴 (표준 벨트규격 & 자동저장 통합)",
+    page_title="FA 자동화 종합 설계·선정 툴 (최적 가감속 & 표준 벨트규격 통합)",
     page_icon="⚙️",
     layout="wide",
 )
@@ -219,8 +219,8 @@ TIMING_BELT_SPECS = {
         "pitch_mm": 3.0,
         "std_widths": [6, 10, 15],
         "std_teeth": [18, 20, 24, 28, 30, 32, 36, 40],
-        "allow_tension_n_per_mm": 14.0,  # 단위 폭당 허용 유효장력 (N/mm)
-        "unit_mass_kg_m_mm": 0.0022,     # 단위 길이·폭당 질량 (kg/(m·mm))
+        "allow_tension_n_per_mm": 14.0,
+        "unit_mass_kg_m_mm": 0.0022,
         "cord_desc": "고토크 원호치형 (글래스/스틸 심선)",
         "max_auto_stroke_mm": 450.0,
         "max_auto_mass_kg": 6.0,
@@ -369,7 +369,7 @@ def load_db_from_disk() -> dict | None:
 
 def build_export_payload(selected_proj: str, selected_ax: str) -> str:
   payload = {
-      "version": "2.2",
+      "version": "2.3",
       "last_selected_project": selected_proj,
       "last_selected_axis": selected_ax,
       "projects": st.session_state.projects,
@@ -780,7 +780,6 @@ def select_and_verify_ball_screw(
   f_dec = abs(f_load_n - m_total_kg * kin["accel_ms2"])
   f_max_n = max(f_acc, f_const, f_dec)
 
-  # 미스미 기술계산 공식 1:1 일치: 회전수·이동거리 가중(0.5*ta : tc : 0.5*ta) 3제곱 평균하중
   t_a, t_c = kin["t_a"], kin["t_c"]
   denom_dist = max(t_a + t_c, 1e-5)
   f_mean_n = (
@@ -873,7 +872,6 @@ def select_and_verify_timing_belt(
     l_rev_m = l_rev_mm / 1000.0
     d_p_mm = l_rev_mm / math.pi
 
-    # 오픈엔드 벨트 소요 길이: 왕복 스팬 + 풀리 감김 둘레 + 양단 클램프 고정 여유(120mm)
     l_belt_calc_mm = (
         2.0 * (stroke_mm + lm_span_mm + 80.0) + (math.pi * d_p_mm) + 120.0
     )
@@ -897,7 +895,6 @@ def select_and_verify_timing_belt(
 
     n_pulley_max_rpm = (kin["v_max_ms"] * 60.0) / max(l_rev_m, 1e-5)
 
-    # 구동 + 종동 풀리 2EA 회전 관성 합산 (림·허브 유효폭 b + 6mm 반영)
     d_p_m = d_p_mm / 1000.0
     w_p_m = (b_mm + 6.0) / 1000.0
     j_pulleys_rot = (math.pi * rho_pulley * w_p_m * (d_p_m**4)) / 16.0
@@ -946,7 +943,6 @@ def select_and_verify_timing_belt(
     else:
       prof_keys = list(TIMING_BELT_SPECS.keys())
 
-    # 하중 및 행정 길이에 따른 실무 최소 벨트 폭 기준
     if m_total_kg >= 40.0 or stroke_mm >= 1800.0:
       min_prac_w = 25
     elif m_total_kg >= 10.0 or stroke_mm >= 600.0:
@@ -963,7 +959,6 @@ def select_and_verify_timing_belt(
       ):
         continue
 
-      # 다각형 속도 변동 방지(24T 이상) 및 적정 회전수(1500 RPM 이하)를 만족하는 최소 직경 잇수 선택
       cand_teeth = [z for z in sp["std_teeth"] if z >= 24] or sp["std_teeth"]
       z_opt = cand_teeth[-1]
       for z_cand in cand_teeth:
@@ -1089,7 +1084,6 @@ def select_and_verify_lm_guide(
   p_const = p_normal + p_gravity_moment
   p_max = p_const + p_accel_moment
 
-  # 미스미 기술계산 공식 1:1 일치: 이동거리 가중(0.5*ta + 0.5*ta = ta) 평균하중
   t_a, t_c = kin["t_a"], kin["t_c"]
   denom_dist = max(t_a + t_c, 1e-5)
   p_mean = ((((p_max**3) * t_a) + ((p_const**3) * t_c)) / denom_dist) ** (
@@ -1325,10 +1319,10 @@ if "projects" not in st.session_state:
     }
     st.session_state["_last_saved_time"] = "신규 세션"
 
-st.title("⚙️ FA 자동화 종합 설계·선정 / 구매품 툴 (표준 벨트규격 & 자동저장 통합)")
+st.title("⚙️ FA 자동화 종합 설계·선정 / 구매품 툴 (최적 가감속 & 표준 벨트규격 통합)")
 st.write(
-    "볼스크류 · 표준 타이밍벨트(S3M/S5M/AT5/S8M/AT10) · 랙앤피니언 · 인덱스 테이블 · AC 컨베이어의 "
-    "설계 데이터와 BOM이 실시간 검증·자동 저장됩니다."
+    "볼스크류 · 표준 타이밍벨트(S3M~AT10) · 랙앤피니언 · 인덱스 테이블 · AC 컨베이어의 "
+    "최적 가감속 프로파일(1/3 법칙) 및 BOM이 실시간 검증·자동 저장됩니다."
 )
 
 top_col1, top_col2, top_col3 = st.columns([2.2, 2.0, 1.0])
@@ -1823,6 +1817,10 @@ with main_col:
               help_txt="회전 원판 자체 무게는 우측 원판 외경·두께·재질로 자동 산출됩니다.",
           )
           jig_weight_kg = 0.0
+          st.caption(
+              f"⚖️ 스테이션 1개당 합산 질량: **`{work_weight_kg + station_jig_kg:.3f} kg`** "
+              f"(워크 `{work_weight_kg:.3f} kg` + 치구 `{station_jig_kg:.3f} kg`)"
+          )
         else:
           jig_weight_kg = ui_float(
               "jig_w",
@@ -1835,6 +1833,10 @@ with main_col:
               step=0.5,
           )
           station_jig_kg = 0.0
+          st.caption(
+              f"⚖️ 구동부 적용 총 이동 질량: **`{work_weight_kg + jig_weight_kg:.3f} kg`** "
+              f"(워크 `{work_weight_kg:.3f} kg` + 지그 `{jig_weight_kg:.3f} kg`)"
+          )
       else:
         jig_weight_kg = 0.0
         station_jig_kg = 0.0
@@ -2198,6 +2200,16 @@ with main_col:
         )
         is_direct_time_mode = "직접 지정" in rot_speed_mode
 
+        rt_auto_ta = ui_check(
+            "rt_auto_ta",
+            "⚡ 최적 가감속 시간(ta) 자동 산정 (1/3 법칙: ta = tm/3, 발열·실효토크 최소)",
+            True,
+            saved_inputs,
+            key_prefix,
+            recorded_inputs,
+            help_txt="회전 할당 시간(tm)을 가속 1/3 : 등속 1/3 : 감속 1/3으로 배분하여 모터 발열과 실효토크(Trms)를 최소화합니다.",
+        )
+
         if is_direct_time_mode:
           rsp_c1, rsp_c2, rsp_c3 = st.columns(3)
           t_index_sec = ui_float(
@@ -2211,18 +2223,6 @@ with main_col:
               step=0.05,
               container=rsp_c1,
           )
-          t_accel_sec = ui_float(
-              "rt_ta1",
-              "가감속 시간 ta (s)",
-              0.20,
-              saved_inputs,
-              key_prefix,
-              recorded_inputs,
-              min_val=0.02,
-              max_val=3.0,
-              step=0.05,
-              container=rsp_c2,
-          )
           t_dwell_sec = ui_float(
               "rt_td1",
               "정지 공정대기 td (s)",
@@ -2232,8 +2232,34 @@ with main_col:
               recorded_inputs,
               min_val=0.0,
               step=0.10,
-              container=rsp_c3,
+              container=rsp_c2,
           )
+          if rt_auto_ta:
+            t_accel_sec = max(t_index_sec, 0.04) / 3.0
+            rt_disp_key1 = f"rt_ta1_autodisp_{key_prefix}"
+            st.session_state[rt_disp_key1] = round(t_accel_sec, 3)
+            rsp_c3.number_input(
+                "최적 가감속 ta (s) [자동]",
+                min_value=0.001,
+                max_value=300.0,
+                step=0.005,
+                format="%.3f",
+                disabled=True,
+                key=rt_disp_key1,
+            )
+          else:
+            t_accel_sec = ui_float(
+                "rt_ta1",
+                "가감속 시간 ta (s)",
+                0.20,
+                saved_inputs,
+                key_prefix,
+                recorded_inputs,
+                min_val=0.02,
+                max_val=10.0,
+                step=0.05,
+                container=rsp_c3,
+            )
           cpm_val = 30.0
         else:
           rsp_c1, rsp_c2, rsp_c3 = st.columns(3)
@@ -2248,18 +2274,6 @@ with main_col:
               step=1.0,
               container=rsp_c1,
           )
-          t_accel_sec = ui_float(
-              "rt_ta2",
-              "가감속 시간 ta (s)",
-              0.20,
-              saved_inputs,
-              key_prefix,
-              recorded_inputs,
-              min_val=0.02,
-              max_val=3.0,
-              step=0.05,
-              container=rsp_c2,
-          )
           t_dwell_sec = ui_float(
               "rt_td2",
               "사이클 내 대기 td (s)",
@@ -2269,9 +2283,58 @@ with main_col:
               recorded_inputs,
               min_val=0.0,
               step=0.10,
-              container=rsp_c3,
+              container=rsp_c2,
           )
+          t_cycle_rt_prev = 60.0 / max(cpm_val, 0.1)
+          t_dwell_rt_eff = (
+              t_cycle_rt_prev * 0.85
+              if t_dwell_sec >= t_cycle_rt_prev * 0.92
+              else t_dwell_sec
+          )
+          t_m_rt_prev = max(t_cycle_rt_prev - t_dwell_rt_eff, 0.04)
+
+          if rt_auto_ta:
+            t_accel_sec = t_m_rt_prev / 3.0
+            rt_disp_key2 = f"rt_ta2_autodisp_{key_prefix}"
+            st.session_state[rt_disp_key2] = round(t_accel_sec, 3)
+            rsp_c3.number_input(
+                "최적 가감속 ta (s) [자동]",
+                min_value=0.001,
+                max_value=300.0,
+                step=0.005,
+                format="%.3f",
+                disabled=True,
+                key=rt_disp_key2,
+            )
+          else:
+            t_accel_sec = ui_float(
+                "rt_ta2",
+                "가감속 시간 ta (s)",
+                0.20,
+                saved_inputs,
+                key_prefix,
+                recorded_inputs,
+                min_val=0.02,
+                max_val=10.0,
+                step=0.05,
+                container=rsp_c3,
+            )
           t_index_sec = 0.60
+
+        rot_prev = calc_rotary_kinematics_profile(
+            step_angle_deg=step_angle_deg,
+            is_direct_time_mode=is_direct_time_mode,
+            t_index_sec=t_index_sec,
+            cpm=cpm_val,
+            t_dwell=t_dwell_sec,
+            t_accel=t_accel_sec,
+        )
+        st.caption(
+            f"⏱️ **회전 프로파일 요약:** 1스텝 주기 `{rot_prev['t_step_total']:.3f}s` "
+            f"→ 유효 회전 `tm = {rot_prev['t_m']:.3f}s` "
+            f"(가속 `{rot_prev['t_a']:.3f}s` + 등속 `{rot_prev['t_c']:.3f}s` + 감속 `{rot_prev['t_a']:.3f}s`) | "
+            f"테이블 최고 `{rot_prev['n_table_max_rpm']:.1f} RPM`"
+        )
 
         with st.expander("⚙️ 회전축 고급 파라미터 (베어링 마찰·편심하중·허용관성비·수명)"):
           radv_c1, radv_c2 = st.columns(2)
@@ -2352,10 +2415,9 @@ with main_col:
             step=10.0,
         )
 
-        # 타이밍 벨트 관련 변수 안전 기본값 초기화
         is_tb_auto = True
         tb_auto_family = "전체 규격 중 최적 선정 (AT / HTD-S 통합)"
-        tb_profile_choice = list(TIMING_BELT_SPECS.keys())[2]  # AT5 기본
+        tb_profile_choice = list(TIMING_BELT_SPECS.keys())[2]
         tb_teeth = 30
         tb_width_mm = 25
         pulley_mat = "알루미늄 (A6061)"
@@ -2416,7 +2478,7 @@ with main_col:
           is_tb_auto = "자동" in tb_mode
 
           if is_tb_auto:
-            tba_c1, tba_c2 = st.columns([1.4, 1.0])
+            tba_c1, tba_c2 = st.columns([1.6, 1.0])
             tb_auto_family = ui_select(
                 "tb_fam",
                 "선호 벨트 치형 계열",
@@ -2448,7 +2510,7 @@ with main_col:
                 saved_inputs,
                 key_prefix,
                 recorded_inputs,
-                default_idx=2,  # AT5 기본 선택
+                default_idx=2,
             )
             cur_tb_spec = TIMING_BELT_SPECS[tb_profile_choice]
             tbm_c1, tbm_c2, tbm_c3 = st.columns(3)
@@ -2495,7 +2557,7 @@ with main_col:
                 f"맞물림 잇수 `{int(tb_teeth) // 2}T`"
             )
 
-          l_rev_m = 0.15  # 기구학 계산 직후 tb_res 결과로 정밀 갱신됨
+          l_rev_m = 0.15
           eta_mech = 0.95
           t_preload = 0.03
 
@@ -2628,6 +2690,21 @@ with main_col:
               recorded_inputs,
           )
           is_reciprocating = "왕복" in cpm_pattern
+
+          auto_ta_cpm = ui_check(
+              "auto_ta_cpm",
+              "⚡ 최적 가감속 시간(ta) 자동 산정 (1/3 법칙: ta = tm/3, 발열·실효토크 최소)",
+              True,
+              saved_inputs,
+              key_prefix,
+              recorded_inputs,
+              help_txt=(
+                  "유효 이동시간(tm)을 가속 1/3 : 등속 1/3 : 감속 1/3으로 자동 배분하여 "
+                  "모터 연속 실효토크(Trms)와 발열을 최소화합니다. 해제 시 직접 입력할 수 있습니다."
+              ),
+          )
+
+          # 실무 설계 순서: ① 운전 횟수(CPM) → ② 공정 고정 휴지시간(td) → ③ 최적/수동 가감속(ta)
           sp_c1, sp_c2, sp_c3 = st.columns(3)
           cpm_val = ui_float(
               "cpm",
@@ -2640,18 +2717,6 @@ with main_col:
               step=1.0,
               container=sp_c1,
           )
-          t_accel_sec = ui_float(
-              "ta2",
-              "가감속 시간 ta (s)",
-              0.15,
-              saved_inputs,
-              key_prefix,
-              recorded_inputs,
-              min_val=0.02,
-              max_val=3.0,
-              step=0.05,
-              container=sp_c2,
-          )
           t_dwell_sec = ui_float(
               "td2",
               "사이클 내 휴지 td (s)",
@@ -2661,9 +2726,77 @@ with main_col:
               recorded_inputs,
               min_val=0.0,
               step=0.05,
-              container=sp_c3,
+              help_txt="타 공정(실링·검사·클램핑 등)이 요구하는 1사이클 내 총 정지 대기 시간입니다.",
+              container=sp_c2,
           )
+
+          t_cycle_prev = 60.0 / max(cpm_val, 0.1)
+          t_dwell_eff_prev = (
+              t_cycle_prev * 0.85
+              if t_dwell_sec >= t_cycle_prev * 0.92
+              else t_dwell_sec
+          )
+          t_m_prev = (
+              (t_cycle_prev - t_dwell_eff_prev) / 2.0
+              if is_reciprocating
+              else (t_cycle_prev - t_dwell_eff_prev)
+          )
+          t_m_prev = max(t_m_prev, 0.04)
+
+          if auto_ta_cpm:
+            t_accel_sec = t_m_prev / 3.0
+            disp_ta_key = f"ta2_autodisp_{key_prefix}"
+            st.session_state[disp_ta_key] = round(t_accel_sec, 3)
+            sp_c3.number_input(
+                "최적 가감속 ta (s) [자동]",
+                min_value=0.001,
+                max_value=300.0,
+                step=0.005,
+                format="%.3f",
+                disabled=True,
+                help="유효 이동시간(tm)의 1/3로 자동 산출된 최적 가감속 시간입니다.",
+                key=disp_ta_key,
+            )
+          else:
+            t_accel_sec = ui_float(
+                "ta2",
+                "가감속 시간 ta (s)",
+                0.15,
+                saved_inputs,
+                key_prefix,
+                recorded_inputs,
+                min_val=0.02,
+                max_val=10.0,
+                step=0.05,
+                container=sp_c3,
+            )
           target_v_m_min = 18.0
+
+        kin_prev = calc_kinematics_profile(
+            stroke_m=stroke_mm / 1000.0,
+            is_cpm_mode=is_cpm_mode,
+            target_v_m_min=target_v_m_min,
+            cpm=cpm_val,
+            is_reciprocating=is_reciprocating,
+            t_dwell=t_dwell_sec,
+            t_accel=t_accel_sec,
+        )
+        if is_cpm_mode:
+          t_c_full_disp = 60.0 / max(cpm_val, 0.1)
+          st.caption(
+              f"⏱️ **사이클 타임 분석:** 1주기 `Tc = {t_c_full_disp:.3f}s` → "
+              f"1스트로크 이동 `tm = {kin_prev['t_m']:.3f}s` "
+              f"(가속 `{kin_prev['t_a']:.3f}s` + 등속 `{kin_prev['t_c']:.3f}s` + 감속 `{kin_prev['t_a']:.3f}s`) | "
+              f"최고속도 `{kin_prev['v_max_m_min']:.1f} m/min` | "
+              f"가속도 `{kin_prev['accel_ms2']:.2f} m/s²` (`{kin_prev['accel_ms2'] / G_ACCEL:.2f} G`)"
+          )
+        else:
+          st.caption(
+              f"⏱️ **이송 프로파일 요약:** 1스트로크 이동 `tm = {kin_prev['t_m']:.3f}s` "
+              f"(가속 `{kin_prev['t_a']:.3f}s` + 등속 `{kin_prev['t_c']:.3f}s` + 감속 `{kin_prev['t_a']:.3f}s`) | "
+              f"환산 왕복 `{kin_prev['equiv_recip_cpm']:.1f} CPM` | "
+              f"가속도 `{kin_prev['accel_ms2']:.2f} m/s²` (`{kin_prev['accel_ms2'] / G_ACCEL:.2f} G`)"
+          )
 
         with st.expander("⚙️ 직선축 고급 파라미터 (마찰계수·외력·허용관성비·수명)"):
           adv_c1, adv_c2 = st.columns(2)
@@ -3077,7 +3210,7 @@ with main_col:
         st.error(
             "⚠️ 현재 조건에서 5.0kW 이하 표준 조건 불충족 ("
             + " / ".join(fail_reasons)
-            + "). 감속비를 '자동 최적 감속비 추천'으로 두거나 가감속 시간(ta)을 늘려주세요."
+            + "). 감속비를 '자동 최적 감속비 추천'으로 두거나 휴지 시간(td)·가감속 시간(ta)을 조정하세요."
         )
 
       candidate_labels = []
